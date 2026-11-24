@@ -1,0 +1,29 @@
+# ---- 编译产物 ----
+build/
+build-*/
+Debug/
+Release/
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.map
+*.su
+
+# ---- 编辑器 / IDE 本地状态 ----
+.metadata/
+.settings/
+.vscode/
+.idea/
+*.launch
+
+# ---- 系统垃圾 ----
+Thumbs.db
+desktop.ini
+*.log
+
+# ---- 明确要保留的工程文件 ----
+!.cproject
+!.project
+!.ioc
