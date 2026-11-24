@@ -32,6 +32,7 @@ extern "C" {
 #include "i_imu.h"   // C++ interface for IIMU / MPU6050 (must stay outside extern "C")
 #include "bsp_uart.h" // BSP: non-blocking printf over USART1
 #include "app_servo_test.h"
+#include "app_console.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -136,6 +137,9 @@ int main(void)
   if (imu_ok) {
       xTaskCreate(ImuTestTask, "ImuTest", 512, NULL, 3, NULL);
   }
+
+  /* 串口命令行: 最后一个建, 优先级最低, 不抢控制任务的时间 */
+  xTaskCreate(ConsoleTask, "Console", 512, NULL, 2, NULL);
   
   /* USER CODE END 2 */
 

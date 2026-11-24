@@ -32,6 +32,16 @@ static volatile uint8_t  s_tx_busy;  /* 1 = USART1 正在发 */
 static volatile uint16_t s_tx_len;   /* 本次发送的字节数 */
 static volatile uint32_t s_dropped;  /* 缓冲满丢掉的字节数 */
 
+/*---------------------------------------------------------------------------*/
+/* 接收: 中断每次收 1 字节, 丢进环形缓冲, 由任务侧取走                          */
+/*---------------------------------------------------------------------------*/
+#define BSP_UART_RX_BUF_SIZE 256u
+
+static uint8_t s_rx_buf[BSP_UART_RX_BUF_SIZE];
+static uint8_t s_rx_byte;                 /* HAL 的接收落脚点(必须常驻) */
+static volatile uint32_t s_rx_head;       /* 中断写 */
+static volatile uint32_t s_rx_tail;       /* 任务读 */
+
 /**
   * @brief  启动一次发送。调用者需保证已关中断(见 prv_kick_critical)。
   */
@@ -76,6 +86,10 @@ void BspUart_Init(void)
     s_tx_len  = 0u;
     s_dropped = 0u;
 
+    s_rx_head = 0u;
+    s_rx_tail = 0u;
+    (void)HAL_UART_Receive_IT(&huart1, &s_rx_byte, 1u);
+
     /* 不让 stdio 在 newlib 里攒着不发 */
     (void)setvbuf(stdout, NULL, _IONBF, 0);
 }
@@ -109,6 +123,61 @@ size_t BspUart_Write(const uint8_t *data, size_t len)
 uint32_t BspUart_DroppedBytes(void)
 {
     return s_dropped;
+}
+
+int BspUart_GetByte(void)
+{
+    if (s_rx_tail == s_rx_head) {
+        return -1;
+    }
+
+    const uint8_t b = s_rx_buf[s_rx_tail];
+    s_rx_tail = (s_rx_tail + 1u) % BSP_UART_RX_BUF_SIZE;
+    return (int)b;
+}
+
+uint32_t BspUart_RxAvailable(void)
+{
+    const uint32_t head = s_rx_head;
+    const uint32_t tail = s_rx_tail;
+
+    return (head >= tail) ? (head - tail) : (BSP_UART_RX_BUF_SIZE - (tail - head));
+}
+
+/**
+  * @brief  收到 1 字节: 入队并立刻重新挂上接收。
+  */
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance != USART1) {
+        return;
+    }
+
+    const uint32_t next = (s_rx_head + 1u) % BSP_UART_RX_BUF_SIZE;
+
+    if (next != s_rx_tail) {  /* 满了就丢, 不阻塞 */
+        s_rx_buf[s_rx_head] = s_rx_byte;
+        s_rx_head = next;
+    }
+
+    (void)HAL_UART_Receive_IT(&huart1, &s_rx_byte, 1u);
+}
+
+/**
+  * @brief  接收出错(溢出/噪声/帧错误): 清标志后重新挂接收, 否则会永久收不到数据。
+  */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance != USART1) {
+        return;
+    }
+
+    __HAL_UART_CLEAR_OREFLAG(huart);
+    __HAL_UART_CLEAR_NEFLAG(huart);
+    __HAL_UART_CLEAR_FEFLAG(huart);
+    __HAL_UART_CLEAR_PEFLAG(huart);
+
+    (void)HAL_UART_Receive_IT(&huart1, &s_rx_byte, 1u);
 }
 
 /**

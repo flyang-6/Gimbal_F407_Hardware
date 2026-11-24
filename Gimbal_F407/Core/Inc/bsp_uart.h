@@ -36,6 +36,17 @@ size_t BspUart_Write(const uint8_t *data, size_t len);
   */
 uint32_t BspUart_DroppedBytes(void);
 
+/**
+  * @brief  取一个收到的字节(非阻塞)。
+  * @retval 0~255, 或 -1 表示当前没有数据。
+  */
+int BspUart_GetByte(void);
+
+/**
+  * @brief  接收缓冲里还有多少字节可读。
+  */
+uint32_t BspUart_RxAvailable(void);
+
 #ifdef __cplusplus
 }
 #endif
