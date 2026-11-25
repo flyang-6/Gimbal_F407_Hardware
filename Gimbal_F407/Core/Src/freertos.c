@@ -52,7 +52,10 @@ osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = {
   .name = "defaultTask",
   .stack_size = 128 * 4,
-  .priority = (osPriority_t) osPriorityNormal,
+  /* 注意: CMSIS 的 osPriority 数值(1~56) 和裸数字优先级是同一个刻度,
+     之前用 osPriorityNormal(=24) 会高过控制任务(5), 每 1ms 抢一次 CPU。
+     这个任务只是占位, 设成最低即可。 */
+  .priority = (osPriority_t) osPriorityIdle,
 };
 
 /* Private function prototypes -----------------------------------------------*/
