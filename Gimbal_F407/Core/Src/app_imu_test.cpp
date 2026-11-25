@@ -2,6 +2,7 @@
 #include "task.h"
 #include "i_imu.h"
 #include "mahony.h"
+#include "app_attitude.h"
 #include <cstdio>
 
 // Include HAL headers inside extern "C" for C++ compatibility
@@ -27,6 +28,7 @@ void ImuTestTask(void *argument) {
     
     ImuData raw_data;
     MahonyFilter ahrs(1.0f, 0.0f); // Pure P control for initial test
+    uint32_t tick = 0;
 
     while (1) {
         // 1. Read raw data (check for nullptr to prevent HardFault)
@@ -41,8 +43,17 @@ void ImuTestTask(void *argument) {
             float pitch = ahrs.GetPitch();
             float yaw = ahrs.GetYaw();
 
-            // 4. Print to serial port
-            printf("Roll: %.2f, Pitch: %.2f, Yaw: %.2f\r\n", roll, pitch, yaw);
+            // 4. 发布给控制任务(200Hz 读), 与打印完全解耦
+            AttitudePublish(roll, pitch, yaw,
+                            raw_data.gyro[0], raw_data.gyro[1], raw_data.gyro[2]);
+
+            // 5. 10Hz 打印足够看趋势; 100Hz 会把串口刷爆、也看不清
+            if ((tick++ % 10u) == 0u) {
+                printf("R:%.2f P:%.2f Y:%.2f\r\n",
+                       static_cast<double>(roll),
+                       static_cast<double>(pitch),
+                       static_cast<double>(yaw));
+            }
         }
 
         // 5. Strict periodic delay

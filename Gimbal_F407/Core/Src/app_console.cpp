@@ -23,6 +23,7 @@
 #include "app_console.h"
 
 #include "app_servo_test.h"
+#include "app_control.h"
 #include "bsp_uart.h"
 
 #include "FreeRTOS.h"
@@ -48,6 +49,10 @@ void print_help(void)
     printf("  sw           开/关自动扫角\r\n");
     printf("  on/off       使能/失能(松力)\r\n");
     printf("  l <min> <max> 软限位 例: l 20 160\r\n");
+    printf("  t <yaw> <pitch> 闭环目标角 例: t 90 100\r\n");
+    printf("  pid on/off   开/关姿态闭环\r\n");
+    printf("  k <kp> <ki> <kd> 设 PID 系数 例: k 2.0 0.05 0.3\r\n");
+    printf("  pi           看 PID 状态\r\n");
     printf("------------------------\r\n");
 }
 
@@ -175,6 +180,74 @@ void handle_line(char *line)
         }
 
         printf(ServoSetAngle(y, p) ? "OK\r\n" : "ERR range (see 'l')\r\n");
+        return;
+    }
+
+    if (std::strcmp(cmd, "t") == 0) {
+        float y = 0.0f;
+        float p = 0.0f;
+
+        if (!parse_float(std::strtok(nullptr, " \t"), &y) ||
+            !parse_float(std::strtok(nullptr, " \t"), &p)) {
+            printf("ERR usage: t <yaw> <pitch>\r\n");
+            return;
+        }
+
+        printf(PidSetTarget(y, p) ? "OK target\r\n" : "ERR range (see 'l')\r\n");
+        return;
+    }
+
+    if (std::strcmp(cmd, "pid") == 0) {
+        char *arg = std::strtok(nullptr, " \t");
+
+        if (arg == nullptr) {
+            printf("ERR usage: pid on|off\r\n");
+            return;
+        }
+
+        if (std::strcmp(arg, "on") == 0) {
+            if (!PidSetEnabled(true)) {
+                printf("ERR no attitude data (IMU 还没数据)\r\n");
+                return;
+            }
+        } else {
+            (void)PidSetEnabled(false);
+        }
+
+        printf("OK pid=%d\r\n", PidGetInfo().on ? 1 : 0);
+        return;
+    }
+
+    if (std::strcmp(cmd, "k") == 0) {
+        float kp = 0.0f;
+        float ki = 0.0f;
+        float kd = 0.0f;
+
+        if (!parse_float(std::strtok(nullptr, " \t"), &kp) ||
+            !parse_float(std::strtok(nullptr, " \t"), &ki) ||
+            !parse_float(std::strtok(nullptr, " \t"), &kd)) {
+            printf("ERR usage: k <kp> <ki> <kd>\r\n");
+            return;
+        }
+
+        PidSetGains(kp, ki, kd);
+        printf("OK kp=%.3f ki=%.3f kd=%.3f\r\n",
+               static_cast<double>(kp),
+               static_cast<double>(ki),
+               static_cast<double>(kd));
+        return;
+    }
+
+    if (std::strcmp(cmd, "pi") == 0) {
+        const PidInfo info = PidGetInfo();
+
+        printf("[PID] on=%d kp=%.2f ki=%.3f kd=%.2f target=%.1f/%.1f\r\n",
+               info.on ? 1 : 0,
+               static_cast<double>(info.kp),
+               static_cast<double>(info.ki),
+               static_cast<double>(info.kd),
+               static_cast<double>(info.target_yaw),
+               static_cast<double>(info.target_pitch));
         return;
     }
 
