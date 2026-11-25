@@ -135,16 +135,16 @@ int main(void)
      (优先级 5) 一起屏蔽。结果是 HAL_GetTick() 永远不涨、所有 HAL 超时
      永不触发、串口一个字节都发不出去。
      所以: 所有依赖 HAL 超时/SysTick 的初始化, 必须放在第一次 xTaskCreate 之前。 */
-  xTaskCreate(ServoTestTask, "ServoTest", 512, NULL, 4, NULL);
+  xTaskCreate(ServoTestTask, "ServoTest", 1024, NULL, 4, NULL);
   if (imu_ok) {
-      xTaskCreate(ImuTestTask, "ImuTest", 512, NULL, 3, NULL);
+      xTaskCreate(ImuTestTask, "ImuTest", 1024, NULL, 3, NULL);
   }
 
   /* 串口命令行: 最后一个建, 优先级最低, 不抢控制任务的时间 */
-  xTaskCreate(ConsoleTask, "Console", 512, NULL, 2, NULL);
+  xTaskCreate(ConsoleTask, "Console", 1024, NULL, 2, NULL);
 
   /* 控制任务: 优先级最高(5), 自己在任务里启动 200Hz 节拍 */
-  xTaskCreate(ControlTask, "Control", 512, NULL, 5, NULL);
+  xTaskCreate(ControlTask, "Control", 1024, NULL, 5, NULL);
   
   /* USER CODE END 2 */
 

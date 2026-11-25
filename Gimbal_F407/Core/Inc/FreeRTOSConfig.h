@@ -69,7 +69,10 @@
 #define configTICK_RATE_HZ                       ((TickType_t)1000)
 #define configMAX_PRIORITIES                     ( 56 )
 #define configMINIMAL_STACK_SIZE                 ((uint16_t)128)
-#define configTOTAL_HEAP_SIZE                    ((size_t)15360)
+/* 5 个任务, 每个 4KB 栈, 加控制块, 留足余量 */
+#define configTOTAL_HEAP_SIZE                    ((size_t)(32 * 1024))
+/* 栈溢出立刻报警, 而不是过一会儿莫名其妙 HardFault */
+#define configCHECK_FOR_STACK_OVERFLOW           2
 #define configMAX_TASK_NAME_LEN                  ( 16 )
 #define configUSE_TRACE_FACILITY                 1
 #define configUSE_16_BIT_TICKS                   0

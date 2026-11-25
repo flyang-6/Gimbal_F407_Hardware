@@ -22,6 +22,7 @@
 #include "task.h"
 #include "main.h"
 #include "cmsis_os.h"
+#include <stdio.h>
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -127,6 +128,20 @@ void StartDefaultTask(void *argument)
 
 /* Private application code --------------------------------------------------*/
 /* USER CODE BEGIN Application */
+
+/**
+  * @brief 栈溢出钩子: 任何任务栈被写穿都会走到这里, 打印任务名并停机。
+  *        没有它的时候, 栈溢出表现为"跑一阵子突然不响应", 极难查。
+  */
+void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName)
+{
+  (void)xTask;
+
+  printf("\r\n[FATAL] stack overflow in task: %s\r\n", pcTaskName);
+  for (;;)
+  {
+  }
+}
 
 /* USER CODE END Application */
 
