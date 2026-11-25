@@ -141,6 +141,10 @@ bool PidSetEnabled(bool on)
         ServoSetSweep(false);   /* 闭环接管, 停掉自动扫角 */
         s_pid_yaw.Reset();
         s_pid_pitch.Reset();
+
+        /* 重新捕获目标: "从现在这个姿态开始保持"。
+           否则失控保护触发后, 只要没转回旧目标就永远开不起来。 */
+        s_target_captured = false;
     }
 
     s_pid_on = on;
