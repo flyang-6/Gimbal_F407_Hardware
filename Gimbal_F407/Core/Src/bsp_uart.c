@@ -17,6 +17,9 @@
 #include "bsp_uart.h"
 #include "usart.h"
 
+#include "FreeRTOS.h"
+#include "semphr.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -41,6 +44,9 @@ static uint8_t s_rx_buf[BSP_UART_RX_BUF_SIZE];
 static uint8_t s_rx_byte;                 /* HAL 的接收落脚点(必须常驻) */
 static volatile uint32_t s_rx_head;       /* 中断写 */
 static volatile uint32_t s_rx_tail;       /* 任务读 */
+
+/* 打印互斥量: 保证同一时刻只有一个任务在 printf */
+static SemaphoreHandle_t s_log_lock = NULL;
 
 /**
   * @brief  启动一次发送。调用者需保证已关中断(见 prv_kick_critical)。
@@ -90,8 +96,26 @@ void BspUart_Init(void)
     s_rx_tail = 0u;
     (void)HAL_UART_Receive_IT(&huart1, &s_rx_byte, 1u);
 
+    if (s_log_lock == NULL) {
+        s_log_lock = xSemaphoreCreateMutex();
+    }
+
     /* 不让 stdio 在 newlib 里攒着不发 */
     (void)setvbuf(stdout, NULL, _IONBF, 0);
+}
+
+void BspUart_Lock(void)
+{
+    if (s_log_lock != NULL) {
+        (void)xSemaphoreTake(s_log_lock, portMAX_DELAY);
+    }
+}
+
+void BspUart_Unlock(void)
+{
+    if (s_log_lock != NULL) {
+        (void)xSemaphoreGive(s_log_lock);
+    }
 }
 
 size_t BspUart_Write(const uint8_t *data, size_t len)

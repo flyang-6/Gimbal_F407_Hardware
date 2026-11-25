@@ -1,23 +1,18 @@
 /**
   ******************************************************************************
   * @file    app_control.cpp
-  * @brief   App 层: 200Hz 控制任务 + 姿态闭环
+  * @brief   App �? 200Hz 控制任务 + 姿态闭�?  *
+  * 控制结构(为什么这�?:
+  *   SG90 内部已经有位置环, 我们做的�?外环"——用 IMU 测到的姿态误�?
+  *   去修正给舵机的角度指�?
   *
-  * 控制结构(为什么这样):
-  *   SG90 内部已经有位置环, 我们做的是"外环"——用 IMU 测到的姿态误差,
-  *   去修正给舵机的角度指令:
+  *       目标角度 ──�?+)──�?PID ──�?+)──�?舵机角度指令
+  *                    �?                          �?  *                    �?                          �?  *                 姿态角 ◄──── IMU ◄──── 机械结构转动
   *
-  *       目标角度 ──►(+)──► PID ──►(+)──► 舵机角度指令
-  *                    ▲-                          │
-  *                    │                           ▼
-  *                 姿态角 ◄──── IMU ◄──── 机械结构转动
-  *
-  *   即: servo_cmd = target + PID(target - measured)
-  *   这是最直观的单环方案; 后面加陀螺阻尼就是在外环里叠加角速度反馈。
-  *
+  *   �? servo_cmd = target + PID(target - measured)
+  *   这是最直观的单环方�? 后面加陀螺阻尼就是在外环里叠加角速度反馈�?  *
   * 安全保护:
-  *   误差超过 45 度 -> 判定失控(接线反了/传感器没装好), 立刻退出闭环。
-  ******************************************************************************
+  *   误差超过 45 �?-> 判定失控(接线反了/传感器没装好), 立刻退出闭环�?  ******************************************************************************
   */
 
 #include "app_control.h"
@@ -33,17 +28,18 @@ extern "C" {
 
 #include <cmath>
 #include <cstdio>
+#include "bsp_log.h"
 
 namespace {
 
 constexpr float kDt        = 0.005f;   /* 200Hz -> 5ms */
-constexpr float kErrLimit  = 45.0f;    /* 误差保护阈值(度) */
+constexpr float kErrLimit  = 45.0f;    /* 误差保护阈�?�? */
 
 Pid  s_pid_yaw;
 Pid  s_pid_pitch;
 
 volatile bool  s_pid_on      = false;
-volatile bool  s_target_captured = false;  /* 是否已把上电姿态记为目标 */
+volatile bool  s_target_captured = false;  /* 是否已把上电姿态记为目�?*/
 volatile float s_target_yaw   = 0.0f;
 volatile float s_target_pitch = 0.0f;
 
@@ -68,18 +64,16 @@ void EnableDwtCounter(void)
 }
 
 /**
-  * @brief  一次控制计算 (200Hz 调用)。
-  */
+  * @brief  一次控制计�?(200Hz 调用)�?  */
 void ControlStep(void)
 {
     const Attitude att = AttitudeGet();
 
     if (!att.valid) {
-        return;   /* 还没收到 IMU 数据, 先不动 */
+        return;   /* 还没收到 IMU 数据, 先不�?*/
     }
 
-    /* 上电第一次拿到有效姿态: 把当前 yaw 记成目标。
-       这样上电时舵机不会因为"目标是 0 度"而猛转一下。 */
+    /* 上电第一次拿到有效姿�? 把当�?yaw 记成目标�?       这样上电时舵机不会因�?目标�?0 �?而猛转一下�?*/
     if (!s_target_captured) {
         s_target_yaw      = att.yaw;
         s_target_pitch    = att.pitch;
@@ -87,7 +81,7 @@ void ControlStep(void)
         s_pid_on          = true;
         ServoSetSweep(false);
 
-        printf("[YAW] target captured: tgt=%.2f\r\n",
+        LOGF("[YAW] target captured: tgt=%.2f\r\n",
                static_cast<double>(s_target_yaw));
     }
 
@@ -97,16 +91,16 @@ void ControlStep(void)
 
     const float err = s_target_yaw - att.yaw;
 
-    /* 安全: 误差过大说明符号反了/装反了, 立刻退出, 别一路顶到限位 */
+    /* 安全: 误差过大说明符号反了/装反�? 立刻退�? 别一路顶到限�?*/
     if (std::fabs(err) > kErrLimit) {
         s_pid_on = false;
-        printf("[YAW] safety stop: err=%.1f\r\n", static_cast<double>(err));
+        LOGF("[YAW] safety stop: err=%.1f\r\n", static_cast<double>(err));
         return;
     }
 
     const float out = s_pid_yaw.Update(err, kDt);
 
-    /* 舵机中位是 90 度, 修正量叠加在中位上 */
+    /* 舵机中位�?90 �? 修正量叠加在中位�?*/
     float cmd = 90.0f + out;
 
     const ServoStatus lim = ServoGetStatus();
@@ -115,9 +109,9 @@ void ControlStep(void)
 
     (void)ServoSetYawDeg(cmd);
 
-    /* 200Hz 下每 200 拍 = 1 秒打印一次 */
+    /* 200Hz 下每 200 �?= 1 秒打印一�?*/
     if ((s_print_tick++ % 200u) == 0u) {
-        printf("[YAW] tgt=%.2f meas=%.2f err=%.2f out=%.2f cmd=%.1f\r\n",
+        LOGF("[YAW] tgt=%.2f meas=%.2f err=%.2f out=%.2f cmd=%.1f\r\n",
                static_cast<double>(s_target_yaw),
                static_cast<double>(att.yaw),
                static_cast<double>(err),
@@ -134,7 +128,7 @@ bool PidSetEnabled(bool on)
         const Attitude att = AttitudeGet();
 
         if (!att.valid) {
-            return false;   /* 没有姿态数据, 不能闭环 */
+            return false;   /* 没有姿态数�? 不能闭环 */
         }
 
         ServoSetSweep(false);   /* 闭环接管, 停掉自动扫角 */
@@ -190,13 +184,13 @@ void ControlTask(void *argument)
 
     EnableDwtCounter();
 
-    /* 把默认参数推进 PID 对象(限幅 ±30 度) */
+    /* 把默认参数推�?PID 对象(限幅 ±30 �? */
     s_pid_yaw.SetOutputLimit(30.0f);
     s_pid_pitch.SetOutputLimit(30.0f);
     s_pid_yaw.SetGains(s_kp, s_ki, s_kd);
     s_pid_pitch.SetGains(s_kp, s_ki, s_kd);
 
-    /* 在任务里启动节拍: 调度器已经跑起来了, 中断里的通知才安全 */
+    /* 在任务里启动节拍: 调度器已经跑起来�? 中断里的通知才安�?*/
     BspTick_Init(xTaskGetCurrentTaskHandle());
 
     uint32_t last = DWT->CYCCNT;
@@ -230,7 +224,7 @@ void ControlTask(void *argument)
                              static_cast<float>(elapsed_ms);
             const uint32_t avg = (ticks > 0u) ? (sum_gap_us / ticks) : 0u;
 
-            printf("[CTRL] hz=%.1f gap_avg=%uus gap_max=%uus pid=%d\r\n",
+            LOGF("[CTRL] hz=%.1f gap_avg=%uus gap_max=%uus pid=%d\r\n",
                    static_cast<double>(hz),
                    static_cast<unsigned>(avg),
                    static_cast<unsigned>(max_gap_us),

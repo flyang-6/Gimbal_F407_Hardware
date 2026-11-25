@@ -47,6 +47,13 @@ int BspUart_GetByte(void);
   */
 uint32_t BspUart_RxAvailable(void);
 
+/**
+  * @brief  打印互斥锁: 包住 printf, 防止多个任务同时打印把 newlib 状态踩坏。
+  *         用 LOGF() 宏即可, 不要直接调这两个函数。
+  */
+void BspUart_Lock(void);
+void BspUart_Unlock(void);
+
 #ifdef __cplusplus
 }
 #endif

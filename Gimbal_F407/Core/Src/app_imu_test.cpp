@@ -4,6 +4,7 @@
 #include "mahony.h"
 #include "app_attitude.h"
 #include <cstdio>
+#include "bsp_log.h"
 
 // Include HAL headers inside extern "C" for C++ compatibility
 extern "C" {
@@ -43,13 +44,13 @@ void ImuTestTask(void *argument) {
             float pitch = ahrs.GetPitch();
             float yaw = ahrs.GetYaw();
 
-            // 4. 发布给控制任务(200Hz 读), 与打印完全解耦
+            // 4. 发布给控制任�?200Hz �?, 与打印完全解�?
             AttitudePublish(roll, pitch, yaw,
                             raw_data.gyro[0], raw_data.gyro[1], raw_data.gyro[2]);
 
-            // 5. 10Hz 打印足够看趋势; 100Hz 会把串口刷爆、也看不清
+            // 5. 10Hz 打印足够看趋�? 100Hz 会把串口刷爆、也看不�?
             if ((tick++ % 10u) == 0u) {
-                printf("R:%.2f P:%.2f Y:%.2f\r\n",
+                LOGF("R:%.2f P:%.2f Y:%.2f\r\n",
                        static_cast<double>(roll),
                        static_cast<double>(pitch),
                        static_cast<double>(yaw));
