@@ -33,6 +33,7 @@ extern "C" {
 #include "bsp_uart.h" // BSP: non-blocking printf over USART1
 #include "app_servo_test.h"
 #include "app_console.h"
+#include "app_control.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
@@ -140,6 +141,9 @@ int main(void)
 
   /* 串口命令行: 最后一个建, 优先级最低, 不抢控制任务的时间 */
   xTaskCreate(ConsoleTask, "Console", 512, NULL, 2, NULL);
+
+  /* 控制任务: 优先级最高(5), 自己在任务里启动 200Hz 节拍 */
+  xTaskCreate(ControlTask, "Control", 512, NULL, 5, NULL);
   
   /* USER CODE END 2 */
 

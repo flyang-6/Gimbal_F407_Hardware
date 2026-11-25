@@ -25,6 +25,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "usart.h"
+#include "bsp_tick.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -195,6 +196,14 @@ HAL_IncTick();
 void USART1_IRQHandler(void)
 {
   HAL_UART_IRQHandler(&huart1);
+}
+
+/**
+  * @brief TIM6 更新中断 -> 200Hz 控制节拍
+  */
+void TIM6_DAC_IRQHandler(void)
+{
+  BspTick_IrqHandler();
 }
 
 /* USER CODE END 1 */
