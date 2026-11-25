@@ -43,12 +43,15 @@ Pid  s_pid_yaw;
 Pid  s_pid_pitch;
 
 volatile bool  s_pid_on      = false;
+volatile bool  s_target_captured = false;  /* 是否已把上电姿态记为目标 */
 volatile float s_target_yaw   = 0.0f;
 volatile float s_target_pitch = 0.0f;
 
-float s_kp = 2.0f;
-float s_ki = 0.05f;
-float s_kd = 0.3f;
+float s_kp = 0.8f;
+float s_ki = 0.0f;
+float s_kd = 0.0f;
+
+uint32_t s_print_tick = 0u;
 
 uint32_t s_cycles_per_us = 168u;
 
@@ -69,42 +72,58 @@ void EnableDwtCounter(void)
   */
 void ControlStep(void)
 {
-    if (!s_pid_on) {
-        return;
-    }
-
     const Attitude att = AttitudeGet();
 
     if (!att.valid) {
         return;   /* 还没收到 IMU 数据, 先不动 */
     }
 
-    const float err_yaw   = s_target_yaw   - att.yaw;
-    const float err_pitch = s_target_pitch - att.pitch;
+    /* 上电第一次拿到有效姿态: 把当前 yaw 记成目标。
+       这样上电时舵机不会因为"目标是 0 度"而猛转一下。 */
+    if (!s_target_captured) {
+        s_target_yaw      = att.yaw;
+        s_target_pitch    = att.pitch;
+        s_target_captured = true;
+        s_pid_on          = true;
+        ServoSetSweep(false);
 
-    /* 安全: 误差过大说明符号反了/装反了, 立刻退出, 别让它一路顶到限位 */
-    if (std::fabs(err_yaw) > kErrLimit || std::fabs(err_pitch) > kErrLimit) {
-        s_pid_on = false;
-        printf("[PID] safety stop: err y=%.1f p=%.1f\r\n",
-               static_cast<double>(err_yaw), static_cast<double>(err_pitch));
+        printf("[YAW] target captured: tgt=%.2f\r\n",
+               static_cast<double>(s_target_yaw));
+    }
+
+    if (!s_pid_on) {
         return;
     }
 
-    const float u_yaw   = s_pid_yaw.Update(err_yaw, kDt);
-    const float u_pitch = s_pid_pitch.Update(err_pitch, kDt);
+    const float err = s_target_yaw - att.yaw;
 
-    /* 软限位夹紧后再下发 */
+    /* 安全: 误差过大说明符号反了/装反了, 立刻退出, 别一路顶到限位 */
+    if (std::fabs(err) > kErrLimit) {
+        s_pid_on = false;
+        printf("[YAW] safety stop: err=%.1f\r\n", static_cast<double>(err));
+        return;
+    }
+
+    const float out = s_pid_yaw.Update(err, kDt);
+
+    /* 舵机中位是 90 度, 修正量叠加在中位上 */
+    float cmd = 90.0f + out;
+
     const ServoStatus lim = ServoGetStatus();
+    if (cmd < lim.min_deg) { cmd = lim.min_deg; }
+    if (cmd > lim.max_deg) { cmd = lim.max_deg; }
 
-    float cmd_yaw   = s_target_yaw   + u_yaw;
-    float cmd_pitch = s_target_pitch + u_pitch;
+    (void)ServoSetYawDeg(cmd);
 
-    if (cmd_yaw < lim.min_deg)   { cmd_yaw = lim.min_deg; }
-    if (cmd_yaw > lim.max_deg)   { cmd_yaw = lim.max_deg; }
-    if (cmd_pitch < lim.min_deg) { cmd_pitch = lim.min_deg; }
-    if (cmd_pitch > lim.max_deg) { cmd_pitch = lim.max_deg; }
-
-    (void)ServoSetAngle(cmd_yaw, cmd_pitch);
+    /* 200Hz 下每 200 拍 = 1 秒打印一次 */
+    if ((s_print_tick++ % 200u) == 0u) {
+        printf("[YAW] tgt=%.2f meas=%.2f err=%.2f out=%.2f cmd=%.1f\r\n",
+               static_cast<double>(s_target_yaw),
+               static_cast<double>(att.yaw),
+               static_cast<double>(err),
+               static_cast<double>(out),
+               static_cast<double>(cmd));
+    }
 }
 
 }  // namespace
@@ -170,6 +189,12 @@ void ControlTask(void *argument)
     (void)argument;
 
     EnableDwtCounter();
+
+    /* 把默认参数推进 PID 对象(限幅 ±30 度) */
+    s_pid_yaw.SetOutputLimit(30.0f);
+    s_pid_pitch.SetOutputLimit(30.0f);
+    s_pid_yaw.SetGains(s_kp, s_ki, s_kd);
+    s_pid_pitch.SetGains(s_kp, s_ki, s_kd);
 
     /* 在任务里启动节拍: 调度器已经跑起来了, 中断里的通知才安全 */
     BspTick_Init(xTaskGetCurrentTaskHandle());

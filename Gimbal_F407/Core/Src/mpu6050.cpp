@@ -2,15 +2,28 @@
 extern "C" {
     #include "i2c.h"
 }
+#include <cstdio>
 
 // Implementation of MPU6050::Init
 bool MPU6050::Init() {
-    uint8_t check;
+    uint8_t check = 0;
     uint8_t data;
-    
+
     // Check device ID (Register 0x75)
-    HAL_I2C_Mem_Read(&hi2c1, 0x68 << 1, 0x75, 1, &check, 1, 100);
-    if (check != 0x68) {
+    HAL_StatusTypeDef st = HAL_I2C_Mem_Read(&hi2c1, 0x68 << 1, 0x75, 1, &check, 1, 100);
+    printf("[IMU] hal=%d id=0x%02X\r\n", (int)st, (unsigned)check);
+    if (st != HAL_OK ||
+        (check != 0x68 &&   /* MPU6050 */
+         check != 0x70 &&   /* MPU6500 */
+         check != 0x71 &&   /* MPU9250 */
+         check != 0x73 &&   /* MPU9255 */
+         check != 0x98)) {  /* MPU6500 (alt) */
+        /* 调试用: 扫一遍 7 位地址, 把所有 ACK 的地址打出来 */
+        for (uint16_t a = 0x08; a < 0x78; ++a) {
+            if (HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(a << 1), 2, 5) == HAL_OK) {
+                printf("[I2C] ack 0x%02X\r\n", (unsigned)a);
+            }
+        }
         return false; // Init failed
     }
     

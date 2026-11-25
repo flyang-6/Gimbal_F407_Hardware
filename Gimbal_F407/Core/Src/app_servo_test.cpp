@@ -24,7 +24,7 @@ volatile float g_cmd_yaw   = 90.0f;
 volatile float g_cmd_pitch = 90.0f;
 volatile float g_min_deg   = 30.0f;
 volatile float g_max_deg   = 150.0f;
-volatile bool  g_sweep     = true;   /* 上电默认扫角, 方便目视检查 */
+volatile bool  g_sweep     = false;  /* 上电不扫角, 停在 90 度待命 */
 volatile bool  g_enabled   = true;
 volatile uint32_t g_cmd_count = 0u;
 
@@ -56,6 +56,23 @@ bool ServoSetAngle(float yaw_deg, float pitch_deg)
     g_sweep     = false;   /* 手动控制优先, 停掉自动扫角 */
     g_cmd_count++;
     return true;
+}
+
+bool ServoSetYawDeg(float yaw_deg)
+{
+    if (yaw_deg < g_min_deg || yaw_deg > g_max_deg) {
+        return false;
+    }
+
+    g_cmd_yaw = yaw_deg;
+    g_sweep   = false;
+    g_cmd_count++;
+    return true;
+}
+
+float ServoGetYawDeg(void)
+{
+    return g_cmd_yaw;
 }
 
 void ServoSetSweep(bool on)

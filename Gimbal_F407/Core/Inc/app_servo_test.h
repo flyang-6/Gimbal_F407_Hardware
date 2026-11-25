@@ -29,6 +29,12 @@ void ServoTestTask(void *argument);
 /** 设置双轴目标角度(度)。超出软限位返回 false 且不生效。 */
 bool ServoSetAngle(float yaw_deg, float pitch_deg);
 
+/** 只设 yaw(度), 不动 pitch。闭环用这个, 免得干扰另一轴。 */
+bool ServoSetYawDeg(float yaw_deg);
+
+/** 读当前 yaw 指令(度)。 */
+float ServoGetYawDeg(void);
+
 /** 开/关自动扫角。任何 SetAngle 调用都会自动关闭扫角。 */
 void ServoSetSweep(bool on);
 
