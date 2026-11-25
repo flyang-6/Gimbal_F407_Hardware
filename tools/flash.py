@@ -56,7 +56,12 @@ def main() -> int:
     ) as session:
         print(f"已连接: {session.board}")
         FileProgrammer(session).program(path, chip_erase="chip")
-        print("烧录完成")
+
+        # 烧完必须复位并让 CPU 跑起来, 否则会停在复位/异常状态,
+        # 表现为"烧录成功但串口没输出"
+        session.target.reset_and_halt()
+        session.target.resume()
+        print("烧录完成, 已复位运行")
 
     return 0
 

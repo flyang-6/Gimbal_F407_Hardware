@@ -1,7 +1,7 @@
 /**
   ******************************************************************************
   * @file    app_servo_test.cpp
-  * @brief   App �? 舵机管理 (扫角测试 + 命令控制)
+  * @brief   App 层: 舵机管理 (扫角测试 + 命令控制)
   ******************************************************************************
   */
 
@@ -20,16 +20,16 @@ namespace {
 Servo g_yaw(Servo::Id::kYaw);
 Servo g_pitch(Servo::Id::kPitch);
 
-/* 共享状�? 单字段更�? Cortex-M4 �?32 位对齐读写是原子�? 够用 */
+/* 共享状态: 单字段更新, Cortex-M4 上 32 位对齐读写是原子的, 够用 */
 volatile float g_cmd_yaw   = 90.0f;
 volatile float g_cmd_pitch = 90.0f;
 volatile float g_min_deg   = 30.0f;
 volatile float g_max_deg   = 150.0f;
-volatile bool  g_sweep     = false;  /* 上电不扫�? 停在 90 度待�?*/
+volatile bool  g_sweep     = false;  /* 上电不扫角, 停在 90 度待命 */
 volatile bool  g_enabled   = true;
 volatile uint32_t g_cmd_count = 0u;
 
-constexpr float kStepDeg     = 0.6f;  /* 20ms �?0.6 �?= 30 �?�?*/
+constexpr float kStepDeg     = 0.6f;  /* 20ms 走 0.6 度 = 30 度/秒 */
 
 }  // namespace
 
@@ -88,7 +88,7 @@ bool ServoSetEnabled(bool on)
     }
 
     if (on) {
-        /* 重新�?PWM; Init() 会把该轴拉回中位, 属于已知副作�?*/
+        /* 重新起 PWM; Init() 会把该轴拉回中位, 属于已知副作用 */
         const bool ok_yaw   = g_yaw.Init();
         const bool ok_pitch = g_pitch.Init();
 
@@ -113,7 +113,7 @@ bool ServoSetLimits(float min_deg, float max_deg)
     g_min_deg = min_deg;
     g_max_deg = max_deg;
 
-    /* 当前目标若越�? 夹回范围�?*/
+    /* 当前目标若越界, 夹回范围内 */
     if (g_cmd_yaw < min_deg)   { g_cmd_yaw = min_deg; }
     if (g_cmd_yaw > max_deg)   { g_cmd_yaw = max_deg; }
     if (g_cmd_pitch < min_deg) { g_cmd_pitch = min_deg; }
@@ -168,7 +168,7 @@ void ServoTestTask(void *argument)
             (void)g_pitch.SetAngleDeg(g_cmd_pitch);
         }
 
-        /* 2 秒打印一次状�?*/
+        /* 2 秒打印一次状态 */
         if ((tick++ % 100u) == 0u) {
             LOGF("[SERVO] y=%.1f p=%.1f sweep=%d en=%d\r\n",
                    static_cast<double>(g_cmd_yaw),

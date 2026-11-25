@@ -1,18 +1,23 @@
 /**
   ******************************************************************************
   * @file    app_console.cpp
-  * @brief   App �? 串口命令�?  *
-  * 为什么先做这�?
-  *   硬件还没装完, 但用键盘就能让舵机去任何角度、改限位、看状�?
-  *   后面蓝牙只是把这个入口换�?�?HC-05 收命�?, 解析逻辑完全复用�?  *
+  * @brief   App 层: 串口命令行
+  *
+  * 为什么先做这个:
+  *   硬件还没装完, 但用键盘就能让舵机去任何角度、改限位、看状态,
+  *   后面蓝牙只是把这个入口换成"从 HC-05 收命令", 解析逻辑完全复用。
+  *
   * 命令:
   *   ?            帮助
-  *   s            状�?  *   y <deg>      设置 yaw 角度
+  *   s            状态
+  *   y <deg>      设置 yaw 角度
   *   p <deg>      设置 pitch 角度
   *   a <y> <p>    两轴一起设
   *   c            两轴回中(90)
-  *   sw           开/关自动扫�?  *   on / off     使能 / 失能输出(失能=松力)
-  *   l <min> <max> 设置软限�?  ******************************************************************************
+  *   sw           开/关自动扫角
+  *   on / off     使能 / 失能输出(失能=松力)
+  *   l <min> <max> 设置软限位
+  ******************************************************************************
   */
 
 #include "app_console.h"
@@ -38,17 +43,17 @@ void print_help(void)
     LOGF("\r\n---- gimbal console ----\r\n");
     LOGF("  ?            帮助\r\n");
     LOGF("  s            状态\r\n");
-    LOGF("  y <deg>      yaw 角度   �? y 120\r\n");
-    LOGF("  p <deg>      pitch 角度 �? p 45\r\n");
-    LOGF("  a <y> <p>    两轴一起设 �? a 90 120\r\n");
+    LOGF("  y <deg>      yaw 角度   例: y 120\r\n");
+    LOGF("  p <deg>      pitch 角度 例: p 45\r\n");
+    LOGF("  a <y> <p>    两轴一起设 例: a 90 120\r\n");
     LOGF("  c            回中 90/90\r\n");
     LOGF("  sw           开/关自动扫角\r\n");
     LOGF("  on/off       使能/失能(松力)\r\n");
-    LOGF("  l <min> <max> 软限�?�? l 20 160\r\n");
-    LOGF("  t <yaw> <pitch> 闭环目标�?�? t 90 100\r\n");
+    LOGF("  l <min> <max> 软限位 例: l 20 160\r\n");
+    LOGF("  t <yaw> <pitch> 闭环目标角 例: t 90 100\r\n");
     LOGF("  pid on/off   开/关姿态闭环\r\n");
-    LOGF("  k <kp> <ki> <kd> �?PID 系数 �? k 2.0 0.05 0.3\r\n");
-    LOGF("  pi           �?PID 状态\r\n");
+    LOGF("  k <kp> <ki> <kd> 设 PID 系数 例: k 2.0 0.05 0.3\r\n");
+    LOGF("  pi           看 PID 状态\r\n");
     LOGF("------------------------\r\n");
 }
 
@@ -70,7 +75,7 @@ void print_status(void)
            static_cast<unsigned>(BspUart_DroppedBytes()));
 }
 
-/* 解析一个浮点参�? 成功返回 true */
+/* 解析一个浮点参数; 成功返回 true */
 bool parse_float(char *tok, float *out)
 {
     if (tok == nullptr) {
@@ -281,7 +286,7 @@ void ConsoleTask(void *argument)
         if (len < (kLineMax - 1u)) {
             line[len++] = static_cast<char>(c);
         } else {
-            len = 0u;  /* 超长�? 整行丢弃 */
+            len = 0u;  /* 超长行: 整行丢弃 */
             LOGF("ERR line too long\r\n");
         }
     }

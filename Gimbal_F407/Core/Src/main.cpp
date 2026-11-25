@@ -108,10 +108,10 @@ int main(void)
   MX_USART1_UART_Init();
    /* USER CODE BEGIN 2 */
 
-  /* 串口缓冲必须先初始化, 否则第一�?printf 没有队列可写 */
+  /* 串口缓冲必须先初始化, 否则第一次 printf 没有队列可写 */
   BspUart_Init();
 
-  /* 舵机: 启动 PWM 并回中位。必须在 MX_TIM1_Init() 之后调用�?*/
+  /* 舵机: 启动 PWM 并回中位。必须在 MX_TIM1_Init() 之后调用。 */
   if (!ServoAppInit()) {
       LOGF("Servo init failed!\r\n");
   }
@@ -129,21 +129,21 @@ int main(void)
       LOGF("MPU6050 not found, IMU task skipped\r\n");
   }
 
-  /* 注意: xTaskCreate 会进 FreeRTOS 临界区并�?BASEPRI 置成
-     configMAX_SYSCALL_INTERRUPT_PRIORITY, 而调度器启动�?uxCriticalNesting
-     不会归零, BASEPRI 也就不会恢复, 会把 SysTick(优先�?15) �?USART1
-     (优先�?5) 一起屏蔽。结果是 HAL_GetTick() 永远不涨、所�?HAL 超时
-     永不触发、串口一个字节都发不出去�?
-     所�? 所有依�?HAL 超时/SysTick 的初始化, 必须放在第一�?xTaskCreate 之前�?*/
+  /* 注意: xTaskCreate 会进 FreeRTOS 临界区并把 BASEPRI 置成
+     configMAX_SYSCALL_INTERRUPT_PRIORITY, 而调度器启动前 uxCriticalNesting
+     不会归零, BASEPRI 也就不会恢复, 会把 SysTick(优先级 15) 和 USART1
+     (优先级 5) 一起屏蔽。结果是 HAL_GetTick() 永远不涨、所有 HAL 超时
+     永不触发、串口一个字节都发不出去。
+     所以: 所有依赖 HAL 超时/SysTick 的初始化, 必须放在第一次 xTaskCreate 之前。 */
   xTaskCreate(ServoTestTask, "ServoTest", 512, NULL, 4, NULL);
   if (imu_ok) {
       xTaskCreate(ImuTestTask, "ImuTest", 512, NULL, 3, NULL);
   }
 
-  /* 串口命令�? 最后一个建, 优先级最�? 不抢控制任务的时�?*/
+  /* 串口命令行: 最后一个建, 优先级最低, 不抢控制任务的时间 */
   xTaskCreate(ConsoleTask, "Console", 512, NULL, 2, NULL);
 
-  /* 控制任务: 优先级最�?5), 自己在任务里启动 200Hz 节拍 */
+  /* 控制任务: 优先级最高(5), 自己在任务里启动 200Hz 节拍 */
   xTaskCreate(ControlTask, "Control", 512, NULL, 5, NULL);
   
   /* USER CODE END 2 */

@@ -96,12 +96,21 @@ void BspUart_Init(void)
     s_rx_tail = 0u;
     (void)HAL_UART_Receive_IT(&huart1, &s_rx_byte, 1u);
 
-    if (s_log_lock == NULL) {
-        s_log_lock = xSemaphoreCreateMutex();
-    }
+    /* 注意: 这里绝对不能创建互斥量!
+       调度器启动前 uxCriticalNesting 的初值是 0xAAAAAAAA, FreeRTOS 的
+       临界区退出时不会把 BASEPRI 清零, 结果是中断被永久屏蔽,
+       SysTick 进不来, HAL_Delay/HAL 超时全部死等。
+       互斥量改由 BspUart_InitMutex() 在任务里创建。 */
 
     /* 不让 stdio 在 newlib 里攒着不发 */
     (void)setvbuf(stdout, NULL, _IONBF, 0);
+}
+
+void BspUart_InitMutex(void)
+{
+    if (s_log_lock == NULL && xTaskGetSchedulerState() == taskSCHEDULER_RUNNING) {
+        s_log_lock = xSemaphoreCreateMutex();
+    }
 }
 
 void BspUart_Lock(void)
