@@ -39,6 +39,9 @@ namespace {
 
 constexpr float kDt        = 0.005f;   /* 200Hz -> 5ms */
 constexpr float kErrLimit  = 45.0f;    /* 误差保护阈值(度) */
+constexpr float kOutLimit  = 30.0f;    /* PID 输出限幅(度) */
+
+uint32_t s_sat_ticks = 0u;
 
 Pid  s_pid_yaw;
 Pid  s_pid_pitch;
@@ -118,6 +121,18 @@ void ControlStep(void)
     const ServoStatus lim = ServoGetStatus();
     if (cmd < lim.min_deg) { cmd = lim.min_deg; }
     if (cmd > lim.max_deg) { cmd = lim.max_deg; }
+
+    /* 输出饱和检测: 持续顶到限幅说明"怎么推都不够",
+       机械卡死/舵盘打滑/装反都会这样。继续推只会烧舵机, 所以直接退出。 */
+    if (std::fabs(out) >= (kOutLimit - 0.5f)) {
+        if (++s_sat_ticks > 400u) {   /* 400 * 5ms = 2s */
+            s_pid_on = false;
+            s_sat_ticks = 0u;
+            LOGF("[YAW] out saturated 2s -> mechanical fault, loop off\r\n");
+        }
+    } else {
+        s_sat_ticks = 0u;
+    }
 
     (void)ServoSetYawDeg(cmd);
 
