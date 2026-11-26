@@ -24,6 +24,7 @@
 
 #include "app_servo_test.h"
 #include "app_control.h"
+#include "app_imu.h"
 #include "bsp_uart.h"
 #include "bsp_bt.h"
 
@@ -63,6 +64,8 @@ void print_help(void)
     LOGF("  imu          读 WHO_AM_I, 看芯片 ID\r\n");
     LOGF("  rec          I2C 总线恢复(SDA 被拉死时用)\r\n");
     LOGF("  stream on/off 50Hz 波形数据流(上位机用)\r\n");
+    LOGF("  mk <kp> <ki>  调 Mahony 加权系数\r\n");
+    LOGF("  mi            读回 Mahony 系数\r\n");
     LOGF("------------------------\r\n");
 }
 
@@ -294,6 +297,32 @@ void handle_line(char *line)
                static_cast<double>(info.kd),
                static_cast<double>(info.target_yaw),
                static_cast<double>(info.target_pitch));
+        return;
+    }
+
+    if (std::strcmp(cmd, "mk") == 0) {
+        float kp = 0.0f;
+        float ki = 0.0f;
+
+        if (!parse_float(std::strtok(nullptr, " \t"), &kp) ||
+            !parse_float(std::strtok(nullptr, " \t"), &ki)) {
+            LOGF("ERR usage: mk <kp> <ki>\r\n");
+            return;
+        }
+
+        ImuSetFilterGains(kp, ki);
+        LOGF("OK mahony kp=%.3f ki=%.4f\r\n",
+             static_cast<double>(kp), static_cast<double>(ki));
+        return;
+    }
+
+    if (std::strcmp(cmd, "mi") == 0) {
+        float kp = 0.0f;
+        float ki = 0.0f;
+
+        ImuGetFilterGains(&kp, &ki);
+        LOGF("[MAHONY] kp=%.3f ki=%.4f\r\n",
+             static_cast<double>(kp), static_cast<double>(ki));
         return;
     }
 

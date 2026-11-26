@@ -121,14 +121,17 @@ void ControlStep(void)
 
     (void)ServoSetYawDeg(cmd);
 
-    /* 波形数据流: 200Hz 里每 4 拍打一行 = 50Hz */
+    /* 波形数据流: 200Hz 里每 4 拍打一行 = 50Hz
+       格式: S,n,tgt,meas,out,cmd,roll,pitch */
     if (s_stream_on && ((s_stream_tick++ % 4u) == 0u)) {
-        LOGF("S,%lu,%.2f,%.2f,%.2f,%.2f\r\n",
+        LOGF("S,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\r\n",
              (unsigned long)(s_stream_tick / 4u),
              static_cast<double>(s_target_yaw),
              static_cast<double>(att.yaw),
              static_cast<double>(out),
-             static_cast<double>(cmd));
+             static_cast<double>(cmd),
+             static_cast<double>(att.roll),
+             static_cast<double>(att.pitch));
     }
 
     /* 200Hz 下每 200 拍 = 1 秒打印一次 */

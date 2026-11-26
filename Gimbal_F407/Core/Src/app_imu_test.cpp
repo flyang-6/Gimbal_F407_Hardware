@@ -17,6 +17,26 @@ class MPU6050;
 // Define the global pointer exactly once here
 IIMU* imu = nullptr; 
 
+/* Mahony 滤波器做成文件级对象, 这样上位机/命令行能在线调它的加权系数 */
+namespace {
+MahonyFilter g_ahrs(1.0f, 0.0f);
+volatile float g_ahrs_kp = 1.0f;
+volatile float g_ahrs_ki = 0.0f;
+
+}
+
+void ImuSetFilterGains(float kp, float ki)
+{
+    g_ahrs_kp = kp;
+    g_ahrs_ki = ki;
+}
+
+void ImuGetFilterGains(float *kp, float *ki)
+{
+    if (kp != nullptr) { *kp = g_ahrs_kp; }
+    if (ki != nullptr) { *ki = g_ahrs_ki; }
+}
+
 void HardwareInit() {
     imu = new MPU6050(); // Instantiate the real hardware
     imu->Init();
@@ -28,9 +48,11 @@ void ImuTestTask(void *argument) {
     const TickType_t xFrequency = pdMS_TO_TICKS(10); 
     
     ImuData raw_data;
-    MahonyFilter ahrs(1.0f, 0.0f); // Pure P control for initial test
     uint32_t tick = 0;
     uint32_t fail_count = 0;
+
+    g_ahrs.SetKp(g_ahrs_kp);
+    g_ahrs.SetKi(g_ahrs_ki);
 
     while (1) {
         // 1. Read raw data (check for nullptr to prevent HardFault)
@@ -38,13 +60,13 @@ void ImuTestTask(void *argument) {
             fail_count = 0;
             
             // 2. Update Mahony filter (dt = 0.01s)
-            ahrs.Update(raw_data.gyro[0], raw_data.gyro[1], raw_data.gyro[2],
+            g_ahrs.Update(raw_data.gyro[0], raw_data.gyro[1], raw_data.gyro[2],
                         raw_data.accel[0], raw_data.accel[1], raw_data.accel[2], 0.01f);
             
             // 3. Get Euler angles
-            float roll = ahrs.GetRoll();
-            float pitch = ahrs.GetPitch();
-            float yaw = ahrs.GetYaw();
+            float roll = g_ahrs.GetRoll();
+            float pitch = g_ahrs.GetPitch();
+            float yaw = g_ahrs.GetYaw();
 
             // 4. 发布给控制任务(200Hz 读), 与打印完全解耦
             AttitudePublish(roll, pitch, yaw,
