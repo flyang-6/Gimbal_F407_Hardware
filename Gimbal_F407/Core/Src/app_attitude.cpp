@@ -7,6 +7,8 @@
 
 #include "app_attitude.h"
 
+#include "main.h"
+
 namespace {
 
 volatile float g_roll;
@@ -15,6 +17,7 @@ volatile float g_yaw;
 volatile float g_gx;
 volatile float g_gy;
 volatile float g_gz;
+volatile uint32_t g_tick;
 volatile bool  g_valid;
 
 }  // namespace
@@ -30,6 +33,7 @@ void AttitudePublish(float roll, float pitch, float yaw,
     g_gx    = gx;
     g_gy    = gy;
     g_gz    = gz;
+    g_tick  = HAL_GetTick();
     g_valid = true;
 }
 
@@ -43,6 +47,7 @@ Attitude AttitudeGet(void)
     a.gyro_x = g_gx;
     a.gyro_y = g_gy;
     a.gyro_z = g_gz;
+    a.tick   = g_tick;
     a.valid  = g_valid;
 
     return a;

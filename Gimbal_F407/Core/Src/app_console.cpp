@@ -66,6 +66,7 @@ void print_help(void)
     LOGF("  stream on/off 50Hz 波形数据流(上位机用)\r\n");
     LOGF("  mk <kp> <ki>  调 Mahony 加权系数\r\n");
     LOGF("  mi            读回 Mahony 系数\r\n");
+    LOGF("  d <damping>   角速度阻尼系数 例: d 0.05\r\n");
     LOGF("------------------------\r\n");
 }
 
@@ -297,6 +298,19 @@ void handle_line(char *line)
                static_cast<double>(info.kd),
                static_cast<double>(info.target_yaw),
                static_cast<double>(info.target_pitch));
+        return;
+    }
+
+    if (std::strcmp(cmd, "d") == 0) {
+        float damp = 0.0f;
+
+        if (!parse_float(std::strtok(nullptr, " \t"), &damp)) {
+            LOGF("ERR usage: d <damping>  例: d 0.05\r\n");
+            return;
+        }
+
+        PidSetDamping(damp);
+        LOGF("OK damping=%.3f\r\n", static_cast<double>(damp));
         return;
     }
 

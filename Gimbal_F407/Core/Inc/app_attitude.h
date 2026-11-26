@@ -11,6 +11,8 @@
 #ifndef APP_ATTITUDE_H
 #define APP_ATTITUDE_H
 
+#include <cstdint>
+
 struct Attitude {
     float roll;      /* 度 */
     float pitch;     /* 度 */
@@ -18,6 +20,7 @@ struct Attitude {
     float gyro_x;    /* 度/秒 */
     float gyro_y;
     float gyro_z;
+    uint32_t tick;   /* 发布时间(HAL_GetTick), 用于判断数据是否过期 */
     bool  valid;     /* 收到过至少一帧有效数据 */
 };
 

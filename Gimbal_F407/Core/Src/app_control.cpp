@@ -54,6 +54,7 @@ volatile float s_target_pitch = 0.0f;
 float s_kp = 0.8f;
 float s_ki = 0.0f;
 float s_kd = 0.0f;
+float s_damp = 0.0f;   /* 角速度阻尼系数(秒) */
 
 volatile bool s_stream_on = false;
 uint32_t s_stream_tick = 0u;
@@ -85,6 +86,16 @@ void ControlStep(void)
         return;   /* 还没收到 IMU 数据, 先不动 */
     }
 
+    /* 传感器失效保护: 数据超过 100ms 没更新 -> 认为传感器掉线,
+       立刻停止修正(否则会拿着过期姿态一直推舵机)。 */
+    if ((HAL_GetTick() - att.tick) > 100u) {
+        if (s_pid_on) {
+            s_pid_on = false;
+            LOGF("[YAW] imu data stale -> loop off\r\n");
+        }
+        return;
+    }
+
     /* 上电第一次拿到有效姿态: 把当前 yaw 记成目标。
        这样上电时舵机不会因为"目标是 0 度"而猛转一下。 */
     if (!s_target_captured) {
@@ -111,7 +122,16 @@ void ControlStep(void)
         return;
     }
 
-    const float out = s_pid_yaw.Update(err, kDt);
+    float out = s_pid_yaw.Update(err, kDt);
+
+    /* 附加2: 角速度阻尼(内环思想)。
+       gyro_z 是绕竖轴的角速度(度/秒), 乘一个阻尼系数当作"反向力矩":
+       转得越快, 反向修正越大, 等效于给系统加阻尼, 抑制过冲和震荡。 */
+    out -= s_damp * att.gyro_z;
+
+    const float cmd_lim = kOutLimit;
+    if (out > cmd_lim)  { out = cmd_lim; }
+    if (out < -cmd_lim) { out = -cmd_lim; }
 
     /* 舵机中位是 90 度。
        实测: 舵机角度增大 -> IMU 的 yaw 变小(更负), 所以修正量要取负号,
@@ -208,8 +228,10 @@ bool PidSetTarget(float yaw_deg, float pitch_deg)
     return true;
 }
 
-void StreamSetEnabled(bool on)
-{
+void  PidSetDamping(float damp) { s_damp = damp; }
+float PidGetDamping(void)       { return s_damp; }
+
+void StreamSetEnabled(bool on){
     s_stream_on   = on;
     s_stream_tick = 0u;
 }

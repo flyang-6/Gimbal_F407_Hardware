@@ -34,6 +34,10 @@ bool PidSetTarget(float yaw_deg, float pitch_deg);
 /** 读取当前 PID 状态。 */
 PidInfo PidGetInfo(void);
 
+/** 角速度阻尼系数(秒): out -= damp * gyro_z。0 = 关闭阻尼。 */
+void  PidSetDamping(float damp);
+float PidGetDamping(void);
+
 /** 开/关 50Hz 波形数据流(给上位机画图用)。 */
 void StreamSetEnabled(bool on);
 
