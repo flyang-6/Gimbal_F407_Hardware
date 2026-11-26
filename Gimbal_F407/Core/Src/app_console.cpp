@@ -27,6 +27,7 @@
 #include "app_imu.h"
 #include "bsp_uart.h"
 #include "bsp_bt.h"
+#include "bsp_i2c.h"
 
 extern "C" {
 #include "i2c.h"
