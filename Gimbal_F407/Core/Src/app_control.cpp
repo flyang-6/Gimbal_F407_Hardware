@@ -52,6 +52,9 @@ float s_kp = 0.8f;
 float s_ki = 0.0f;
 float s_kd = 0.0f;
 
+volatile bool s_stream_on = false;
+uint32_t s_stream_tick = 0u;
+
 uint32_t s_print_tick = 0u;
 
 uint32_t s_cycles_per_us = 168u;
@@ -107,14 +110,26 @@ void ControlStep(void)
 
     const float out = s_pid_yaw.Update(err, kDt);
 
-    /* 舵机中位是 90 度, 修正量叠加在中位上 */
-    float cmd = 90.0f + out;
+    /* 舵机中位是 90 度。
+       实测: 舵机角度增大 -> IMU 的 yaw 变小(更负), 所以修正量要取负号,
+       否则形成正反馈, 误差越修越大。 */
+    float cmd = 90.0f - out;
 
     const ServoStatus lim = ServoGetStatus();
     if (cmd < lim.min_deg) { cmd = lim.min_deg; }
     if (cmd > lim.max_deg) { cmd = lim.max_deg; }
 
     (void)ServoSetYawDeg(cmd);
+
+    /* 波形数据流: 200Hz 里每 4 拍打一行 = 50Hz */
+    if (s_stream_on && ((s_stream_tick++ % 4u) == 0u)) {
+        LOGF("S,%lu,%.2f,%.2f,%.2f,%.2f\r\n",
+             (unsigned long)(s_stream_tick / 4u),
+             static_cast<double>(s_target_yaw),
+             static_cast<double>(att.yaw),
+             static_cast<double>(out),
+             static_cast<double>(cmd));
+    }
 
     /* 200Hz 下每 200 拍 = 1 秒打印一次 */
     if ((s_print_tick++ % 200u) == 0u) {
@@ -175,8 +190,18 @@ bool PidSetTarget(float yaw_deg, float pitch_deg)
     return true;
 }
 
-PidInfo PidGetInfo(void)
+void StreamSetEnabled(bool on)
 {
+    s_stream_on   = on;
+    s_stream_tick = 0u;
+}
+
+bool StreamGetEnabled(void)
+{
+    return s_stream_on;
+}
+
+PidInfo PidGetInfo(void){
     PidInfo info;
 
     info.on           = s_pid_on;

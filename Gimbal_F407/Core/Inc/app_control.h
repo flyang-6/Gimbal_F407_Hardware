@@ -34,4 +34,9 @@ bool PidSetTarget(float yaw_deg, float pitch_deg);
 /** 读取当前 PID 状态。 */
 PidInfo PidGetInfo(void);
 
+/** 开/关 50Hz 波形数据流(给上位机画图用)。 */
+void StreamSetEnabled(bool on);
+
+bool StreamGetEnabled(void);
+
 #endif /* APP_CONTROL_H */

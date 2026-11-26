@@ -25,6 +25,10 @@
 #include "app_servo_test.h"
 #include "app_control.h"
 #include "bsp_uart.h"
+
+extern "C" {
+#include "i2c.h"
+}
 #include "bsp_log.h"
 
 #include "FreeRTOS.h"
@@ -54,6 +58,10 @@ void print_help(void)
     LOGF("  pid on/off   开/关姿态闭环\r\n");
     LOGF("  k <kp> <ki> <kd> 设 PID 系数 例: k 2.0 0.05 0.3\r\n");
     LOGF("  pi           看 PID 状态\r\n");
+    LOGF("  i2c          扫描 I2C 总线(0x68/0x69/0x70)\r\n");
+    LOGF("  imu          读 WHO_AM_I, 看芯片 ID\r\n");
+    LOGF("  rec          I2C 总线恢复(SDA 被拉死时用)\r\n");
+    LOGF("  stream on/off 50Hz 波形数据流(上位机用)\r\n");
     LOGF("------------------------\r\n");
 }
 
@@ -91,6 +99,42 @@ bool parse_float(char *tok, float *out)
 
     *out = v;
     return true;
+}
+
+/**
+  * @brief  I2C 总线恢复: 从机把 SDA 拉死时, 给 9 个时钟脉冲让它把数据吐完,
+  *         再补一个 STOP, 然后重新初始化外设。
+  */
+static void i2c_bus_recover(void)
+{
+    (void)HAL_I2C_DeInit(&hi2c1);
+
+    GPIO_InitTypeDef g = {0};
+
+    __HAL_RCC_GPIOB_CLK_ENABLE();
+    g.Pin   = GPIO_PIN_6 | GPIO_PIN_7;
+    g.Mode  = GPIO_MODE_OUTPUT_OD;
+    g.Pull  = GPIO_PULLUP;
+    g.Speed = GPIO_SPEED_FREQ_HIGH;
+    HAL_GPIO_Init(GPIOB, &g);
+
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET);
+
+    for (int i = 0; i < 9; ++i) {
+        HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, GPIO_PIN_RESET);
+        HAL_Delay(1);
+        HAL_GPIO_WritePin(GPIOB, GPIO_PIN_6, GPIO_PIN_SET);
+        HAL_Delay(1);
+    }
+
+    /* 补一个 STOP: SCL 高时 SDA 由低变高 */
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_RESET);
+    HAL_Delay(1);
+    HAL_GPIO_WritePin(GPIOB, GPIO_PIN_7, GPIO_PIN_SET);
+    HAL_Delay(1);
+
+    MX_I2C1_Init();
+    LOGF("[I2C] bus recovered\r\n");
 }
 
 void handle_line(char *line)
@@ -249,6 +293,44 @@ void handle_line(char *line)
                static_cast<double>(info.kd),
                static_cast<double>(info.target_yaw),
                static_cast<double>(info.target_pitch));
+        return;
+    }
+
+    if (std::strcmp(cmd, "stream") == 0) {
+        char *arg = std::strtok(nullptr, " \t");
+
+        if (arg == nullptr) {
+            LOGF("ERR usage: stream on|off\r\n");
+            return;
+        }
+
+        const bool on = (std::strcmp(arg, "on") == 0);
+        StreamSetEnabled(on);
+        LOGF("OK stream=%d\r\n", on ? 1 : 0);
+        return;
+    }
+
+    if (std::strcmp(cmd, "rec") == 0) {
+        i2c_bus_recover();
+        return;
+    }
+
+    if (std::strcmp(cmd, "imu") == 0) {
+        uint8_t id = 0u;
+        const HAL_StatusTypeDef st =
+            HAL_I2C_Mem_Read(&hi2c1, (uint16_t)(0x68 << 1), 0x75u, 1u, &id, 1u, 100u);
+
+        LOGF("[IMU] who_am_i st=%d id=0x%02X\r\n", (int)st, id);
+        return;
+    }
+
+    if (std::strcmp(cmd, "i2c") == 0) {        static const uint8_t kAddrs[] = {0x68, 0x69, 0x70};
+
+        for (uint8_t a : kAddrs) {
+            const HAL_StatusTypeDef st =
+                HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(a << 1), 3, 50);
+            LOGF("[I2C] 0x%02X -> %s\r\n", a, (st == HAL_OK) ? "ACK" : "no");
+        }
         return;
     }
 

@@ -121,7 +121,16 @@ int main(void)
 
   imu = new MPU6050();
 
-  const bool imu_ok = imu->Init();
+  /* 重试 5 次: MPU6050 上电后要几十毫秒才稳定, 一次性读 ID 常常 NACK。
+     没有重试的话, 一次失败就整个 IMU 任务都不建, 表现为"永远没有角度数据"。 */
+  bool imu_ok = false;
+  for (int attempt = 0; attempt < 5 && !imu_ok; ++attempt) {
+      imu_ok = imu->Init();
+      if (!imu_ok) {
+          HAL_Delay(100);
+      }
+  }
+
   if (imu_ok) {
       HAL_Delay(1000);
       imu->CalibrateGyro();

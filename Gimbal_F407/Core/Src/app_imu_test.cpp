@@ -30,10 +30,12 @@ void ImuTestTask(void *argument) {
     ImuData raw_data;
     MahonyFilter ahrs(1.0f, 0.0f); // Pure P control for initial test
     uint32_t tick = 0;
+    uint32_t fail_count = 0;
 
     while (1) {
         // 1. Read raw data (check for nullptr to prevent HardFault)
         if (imu != nullptr && imu->ReadRaw(raw_data)) {
+            fail_count = 0;
             
             // 2. Update Mahony filter (dt = 0.01s)
             ahrs.Update(raw_data.gyro[0], raw_data.gyro[1], raw_data.gyro[2],
@@ -54,6 +56,14 @@ void ImuTestTask(void *argument) {
                        static_cast<double>(roll),
                        static_cast<double>(pitch),
                        static_cast<double>(yaw));
+            }
+        } else {
+            /* 连续读失败 = I2C 总线可能被从机拉死(SDA 一直低)。
+               重新初始化外设能把总线恢复, 不用重启整板。 */
+            if (++fail_count >= 20u) {   /* 20 * 10ms = 200ms */
+                fail_count = 0;
+                (void)MX_I2C1_Init();
+                LOGF("[IMU] i2c bus recovery\r\n");
             }
         }
 
