@@ -15,6 +15,7 @@
   */
 
 #include "bsp_uart.h"
+#include "bsp_bt.h"
 #include "usart.h"
 
 #include "FreeRTOS.h"
@@ -182,6 +183,11 @@ uint32_t BspUart_RxAvailable(void)
   */
 void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 {
+    if (huart->Instance == USART2) {   /* 蓝牙 */
+        BspBt_OnRxComplete();
+        return;
+    }
+
     if (huart->Instance != USART1) {
         return;
     }

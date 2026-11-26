@@ -25,6 +25,7 @@
 #include "app_servo_test.h"
 #include "app_control.h"
 #include "bsp_uart.h"
+#include "bsp_bt.h"
 
 extern "C" {
 #include "i2c.h"
@@ -349,7 +350,10 @@ void ConsoleTask(void *argument)
     LOGF("\r\n[CONSOLE] ready, type '?' for help\r\n");
 
     while (1) {
-        const int c = BspUart_GetByte();
+        int c = BspUart_GetByte();   /* 调试串口 */
+        if (c < 0) {
+            c = BspBt_GetByte();     /* 蓝牙 HC-05 */
+        }
 
         if (c < 0) {
             vTaskDelay(pdMS_TO_TICKS(10));

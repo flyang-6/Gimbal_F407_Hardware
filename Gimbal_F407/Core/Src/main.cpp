@@ -31,6 +31,7 @@ extern "C" {
 #include <cstdio> // Add this (outside the extern "C" block)
 #include "i_imu.h"   // C++ interface for IIMU / MPU6050 (must stay outside extern "C")
 #include "bsp_uart.h"
+#include "bsp_bt.h"   // BSP: HC-05 bluetooth on USART2
 #include "bsp_log.h" // BSP: non-blocking printf over USART1
 #include "app_servo_test.h"
 #include "app_console.h"
@@ -110,6 +111,9 @@ int main(void)
 
   /* 串口缓冲必须先初始化, 否则第一次 printf 没有队列可写 */
   BspUart_Init();
+
+  /* 蓝牙 HC-05 (USART2) 开始接收 */
+  BspBt_Init();
 
   /* 舵机: 启动 PWM 并回中位。必须在 MX_TIM1_Init() 之后调用。 */
   if (!ServoAppInit()) {

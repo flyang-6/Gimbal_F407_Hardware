@@ -26,6 +26,7 @@
 /* USER CODE BEGIN Includes */
 #include "usart.h"
 #include "bsp_tick.h"
+#include "bsp_bt.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -204,6 +205,14 @@ void USART1_IRQHandler(void)
 void TIM6_DAC_IRQHandler(void)
 {
   BspTick_IrqHandler();
+}
+
+/**
+  * @brief USART2 中断 -> 蓝牙命令
+  */
+void USART2_IRQHandler(void)
+{
+  BspBt_IrqHandler();
 }
 
 /* USER CODE END 1 */
