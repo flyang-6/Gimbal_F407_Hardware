@@ -16,4 +16,7 @@ void ImuSetFilterGains(float kp, float ki);
 /** 读回当前系数 */
 void ImuGetFilterGains(float *kp, float *ki);
 
+/** 重新做陀螺零偏校准。必须在静止状态下调用。返回 false 表示没采样到足够数据。 */
+bool ImuCalibrate(void);
+
 #endif /* APP_IMU_H */

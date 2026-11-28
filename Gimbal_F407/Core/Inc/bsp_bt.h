@@ -10,6 +10,7 @@
 #ifndef BSP_BT_H
 #define BSP_BT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -27,6 +28,13 @@ void BspBt_OnRxComplete(void);
 
 /** 中断入口(由 USART2_IRQHandler 调用) */
 void BspBt_IrqHandler(void);
+
+/** 发送一段字节(阻塞, 9600 下几十字节约几毫秒, 仅用于命令回复) */
+void BspBt_Send(const uint8_t *data, size_t len);
+
+/** 蓝牙回显开关: 命令来自蓝牙时打开, 回复会同时发回蓝牙 */
+void    BspBt_SetMirror(uint8_t on);
+uint8_t BspBt_MirrorEnabled(void);
 
 #ifdef __cplusplus
 }

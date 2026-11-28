@@ -1,14 +1,14 @@
 /**
   ******************************************************************************
   * @file    bsp_log.h
-  * @brief   BSP 层: 线程安全的日志输出
+  * @brief   BSP 层: 线程安全日志 + 蓝牙回显
   *
   * 为什么需要它:
-  *   newlib 的 printf 使用全局 _impure_ptr / stdout FILE 结构, 不是线程安全的。
-  *   两个任务同时 printf 会互相踩坏缓冲, 表现是: 两行拼在一起、字符丢失,
-  *   严重时直接死机(本项目踩过)。
+  *   1. newlib 的 printf 用全局状态, 多任务同时调用会踩坏缓冲 -> 必须串行化
+  *   2. 命令从蓝牙来时, 回复也要能发回蓝牙(手机上看得到 OK)
   *
-  *   所以所有打印统一走 LOGF(), 用互斥量串行化。
+  * 所有打印统一走 LOGF(), 内部:
+  *   格式化 -> 加锁写调试串口 -> 若处于"蓝牙回显"状态, 再写一份到蓝牙
   ******************************************************************************
   */
 #ifndef BSP_LOG_H
@@ -18,11 +18,17 @@
 
 #include "bsp_uart.h"
 
-#define LOGF(...)              \
-    do {                       \
-        BspUart_Lock();        \
-        printf(__VA_ARGS__);   \
-        BspUart_Unlock();      \
-    } while (0)
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** 格式化并输出一行(内部加锁, 多任务安全)。 */
+void LogPrintf(const char *fmt, ...);
+
+#ifdef __cplusplus
+}
+#endif
+
+#define LOGF(...) LogPrintf(__VA_ARGS__)
 
 #endif /* BSP_LOG_H */

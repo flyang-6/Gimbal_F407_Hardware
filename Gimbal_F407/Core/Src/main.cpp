@@ -149,9 +149,10 @@ int main(void)
      永不触发、串口一个字节都发不出去。
      所以: 所有依赖 HAL 超时/SysTick 的初始化, 必须放在第一次 xTaskCreate 之前。 */
   xTaskCreate(ServoTestTask, "ServoTest", 1024, NULL, 4, NULL);
-  if (imu_ok) {
-      xTaskCreate(ImuTestTask, "ImuTest", 1024, NULL, 3, NULL);
-  }
+
+  /* IMU 任务无论初始化成功与否都要建:
+     任务内部会每 0.5s 重试初始化, 上电时传感器没准备好也能自愈。 */
+  xTaskCreate(ImuTestTask, "ImuTest", 1024, NULL, 3, NULL);
 
   /* 串口命令行: 最后一个建, 优先级最低, 不抢控制任务的时间 */
   xTaskCreate(ConsoleTask, "Console", 1024, NULL, 2, NULL);

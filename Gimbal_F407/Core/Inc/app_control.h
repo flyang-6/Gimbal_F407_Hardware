@@ -38,6 +38,11 @@ PidInfo PidGetInfo(void);
 void  PidSetDamping(float damp);
 float PidGetDamping(void);
 
+/** 在线翻转某个轴的修正方向(is_yaw=true 翻 yaw, false 翻 pitch)。 */
+void  PidFlipSign(bool is_yaw);
+int8_t PidGetYawSign(void);
+int8_t PidGetPitchSign(void);
+
 /** 开/关 50Hz 波形数据流(给上位机画图用)。 */
 void StreamSetEnabled(bool on);
 

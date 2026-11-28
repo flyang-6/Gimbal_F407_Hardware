@@ -3,6 +3,7 @@
 #include "i_imu.h"
 #include "mahony.h"
 #include "app_attitude.h"
+#include "bsp_i2c.h"
 #include <cstdio>
 #include "bsp_log.h"
 
@@ -37,6 +38,16 @@ void ImuGetFilterGains(float *kp, float *ki)
     if (ki != nullptr) { *ki = g_ahrs_ki; }
 }
 
+bool ImuCalibrate(void)
+{
+    if (imu == nullptr) {
+        return false;
+    }
+
+    imu->CalibrateGyro();
+    return true;
+}
+
 void HardwareInit() {
     imu = new MPU6050(); // Instantiate the real hardware
     imu->Init();
@@ -50,11 +61,30 @@ void ImuTestTask(void *argument) {
     ImuData raw_data;
     uint32_t tick = 0;
     uint32_t fail_count = 0;
+    uint32_t retry = 0;
+    static bool imu_ready = false;
 
     g_ahrs.SetKp(g_ahrs_kp);
     g_ahrs.SetKi(g_ahrs_ki);
 
     while (1) {
+        /* 自愈: 上电时 IMU 可能还没准备好(或 I2C 被拉死), 每 0.5s 重试初始化,
+           一旦通了就自动校准并开始发布, 不需要重启整板。 */
+        if (!imu_ready) {
+            if ((retry++ % 50u) == 0u) {
+                /* 先做一次总线恢复(I2C 可能卡在 BUSY/被从机拉死), 再尝试初始化 */
+                (void)BspI2c_Recover();
+
+                if (imu != nullptr && imu->Init()) {
+                    imu_ready = true;
+                    imu->CalibrateGyro();
+                    LOGF("[IMU] ready, calibrated\r\n");
+                }
+            }
+            vTaskDelayUntil(&xLastWakeTime, xFrequency);
+            continue;
+        }
+
         // 1. Read raw data (check for nullptr to prevent HardFault)
         if (imu != nullptr && imu->ReadRaw(raw_data)) {
             fail_count = 0;
@@ -85,7 +115,8 @@ void ImuTestTask(void *argument) {
             if (++fail_count >= 20u) {   /* 20 * 10ms = 200ms */
                 fail_count = 0;
                 (void)MX_I2C1_Init();
-                LOGF("[IMU] i2c bus recovery\r\n");
+                imu_ready = false;       /* 交给上面的自愈重试 */
+                LOGF("[IMU] bus recovery\r\n");
             }
         }
 

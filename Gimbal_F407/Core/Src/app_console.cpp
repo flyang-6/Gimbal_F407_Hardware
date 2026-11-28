@@ -68,6 +68,8 @@ void print_help(void)
     LOGF("  mk <kp> <ki>  调 Mahony 加权系数\r\n");
     LOGF("  mi            读回 Mahony 系数\r\n");
     LOGF("  d <damping>   角速度阻尼系数 例: d 0.05\r\n");
+    LOGF("  cal           重新校准陀螺零偏(需静止)\r\n");
+    LOGF("  sign y|p      翻转某轴的修正方向\r\n");
     LOGF("------------------------\r\n");
 }
 
@@ -302,6 +304,27 @@ void handle_line(char *line)
         return;
     }
 
+    if (std::strcmp(cmd, "sign") == 0) {
+        char *arg = std::strtok(nullptr, " \t");
+
+        if (arg == nullptr) {
+            LOGF("ERR usage: sign y|p\r\n");
+            return;
+        }
+
+        PidFlipSign(std::strcmp(arg, "y") == 0);
+        LOGF("OK sign y=%d p=%d\r\n",
+             (int)PidGetYawSign(), (int)PidGetPitchSign());
+        return;
+    }
+
+    if (std::strcmp(cmd, "cal") == 0) {
+        LOGF("[IMU] calibrating, keep still...\r\n");
+        const bool ok = ImuCalibrate();
+        LOGF(ok ? "[IMU] calibration done\r\n" : "[IMU] calibration failed\r\n");
+        return;
+    }
+
     if (std::strcmp(cmd, "d") == 0) {
         float damp = 0.0f;
 
@@ -390,13 +413,17 @@ void ConsoleTask(void *argument)
 
     char line[kLineMax];
     size_t len = 0;
+    bool   line_from_bt = false;
 
     LOGF("\r\n[CONSOLE] ready, type '?' for help\r\n");
 
     while (1) {
         int c = BspUart_GetByte();   /* 调试串口 */
+        bool from_bt = false;
+
         if (c < 0) {
             c = BspBt_GetByte();     /* 蓝牙 HC-05 */
+            from_bt = true;
         }
 
         if (c < 0) {
@@ -404,11 +431,21 @@ void ConsoleTask(void *argument)
             continue;
         }
 
+        if (from_bt) {
+            line_from_bt = true;
+        }
+
         if (c == '\r' || c == '\n') {
             if (len > 0u) {
                 line[len] = '\0';
+
+                /* 命令来自蓝牙时, 把回复也回显到蓝牙 */
+                BspBt_SetMirror(line_from_bt ? 1u : 0u);
                 handle_line(line);
+                BspBt_SetMirror(0u);
+
                 len = 0u;
+                line_from_bt = false;
             }
             continue;
         }

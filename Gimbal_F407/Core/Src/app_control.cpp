@@ -39,9 +39,10 @@ namespace {
 
 constexpr float kDt        = 0.005f;   /* 200Hz -> 5ms */
 constexpr float kErrLimit  = 45.0f;    /* 误差保护阈值(度) */
-constexpr float kOutLimit  = 30.0f;    /* PID 输出限幅(度) */
+constexpr float kOutLimit  = 55.0f;    /* PID 输出限幅(度) */
 
 uint32_t s_sat_ticks = 0u;
+uint32_t s_stale_ticks = 0u;
 
 Pid  s_pid_yaw;
 Pid  s_pid_pitch;
@@ -55,6 +56,12 @@ float s_kp = 0.8f;
 float s_ki = 0.0f;
 float s_kd = 0.0f;
 float s_damp = 0.0f;   /* 角速度阻尼系数(秒) */
+int8_t s_yaw_sign   = -1;   /* cmd = base + sign*out; 实测定 yaw 为 -1 */
+int8_t s_pitch_sign = -1;   /* pitch 同轴反向, 装反了用 sign p 翻转 */
+
+/* 闭环基准: 接管舵机时的当前角度, 避免跳变 */
+float s_base_yaw   = 90.0f;
+float s_base_pitch = 90.0f;
 
 volatile bool s_stream_on = false;
 uint32_t s_stream_tick = 0u;
@@ -86,97 +93,119 @@ void ControlStep(void)
         return;   /* 还没收到 IMU 数据, 先不动 */
     }
 
-    /* 传感器失效保护: 数据超过 100ms 没更新 -> 认为传感器掉线,
-       立刻停止修正(否则会拿着过期姿态一直推舵机)。 */
+    /* 传感器失效保护:
+       - 短暂卡顿(<2s): 只暂停输出, 保持闭环状态, 恢复后自动继续
+       - 持续 2s 以上: 判定传感器掉线, 退出闭环并报错 */
     if ((HAL_GetTick() - att.tick) > 100u) {
-        if (s_pid_on) {
-            s_pid_on = false;
-            LOGF("[YAW] imu data stale -> loop off\r\n");
+        if (++s_stale_ticks > 400u) {   /* 400 * 5ms = 2s */
+            s_stale_ticks = 0u;
+            if (s_pid_on) {
+                s_pid_on = false;
+                LOGF("[LOOP] imu stale 2s -> loop off\r\n");
+            }
         }
         return;
     }
+    s_stale_ticks = 0u;
 
     /* 上电第一次拿到有效姿态: 把当前 yaw 记成目标。
        这样上电时舵机不会因为"目标是 0 度"而猛转一下。 */
     if (!s_target_captured) {
+        const ServoStatus cur = ServoGetStatus();
+
         s_target_yaw      = att.yaw;
         s_target_pitch    = att.pitch;
+        /* 以舵机当前位置为基准, 避免闭环接管瞬间把舵机甩到 90 度造成平台跳变 */
+        s_base_yaw        = cur.yaw_deg;
+        s_base_pitch      = cur.pitch_deg;
         s_target_captured = true;
         s_pid_on          = true;
         ServoSetSweep(false);
 
-        LOGF("[YAW] target captured: tgt=%.2f\r\n",
-               static_cast<double>(s_target_yaw));
+        LOGF("[LOOP] captured tgt y=%.1f p=%.1f, base y=%.1f p=%.1f\r\n",
+               static_cast<double>(s_target_yaw),
+               static_cast<double>(s_target_pitch),
+               static_cast<double>(s_base_yaw),
+               static_cast<double>(s_base_pitch));
     }
 
     if (!s_pid_on) {
         return;
     }
 
-    const float err = s_target_yaw - att.yaw;
+    const float err_yaw   = s_target_yaw   - att.yaw;
+    const float err_pitch = s_target_pitch - att.pitch;
 
     /* 安全: 误差过大说明符号反了/装反了, 立刻退出, 别一路顶到限位 */
-    if (std::fabs(err) > kErrLimit) {
+    if (std::fabs(err_yaw) > kErrLimit || std::fabs(err_pitch) > kErrLimit) {
         s_pid_on = false;
-        LOGF("[YAW] safety stop: err=%.1f\r\n", static_cast<double>(err));
+        LOGF("[LOOP] safety stop: err y=%.1f p=%.1f\r\n",
+             static_cast<double>(err_yaw), static_cast<double>(err_pitch));
         return;
     }
 
-    float out = s_pid_yaw.Update(err, kDt);
+    float out_yaw   = s_pid_yaw.Update(err_yaw, kDt);
+    float out_pitch = s_pid_pitch.Update(err_pitch, kDt);
 
     /* 附加2: 角速度阻尼(内环思想)。
-       gyro_z 是绕竖轴的角速度(度/秒), 乘一个阻尼系数当作"反向力矩":
-       转得越快, 反向修正越大, 等效于给系统加阻尼, 抑制过冲和震荡。 */
-    out -= s_damp * att.gyro_z;
+       gyro_z 绕竖轴(yaw), gyro_y 绕俯仰轴(pitch); 转得越快反向修正越大。 */
+    out_yaw   -= s_damp * att.gyro_z;
+    out_pitch -= s_damp * att.gyro_y;
 
-    const float cmd_lim = kOutLimit;
-    if (out > cmd_lim)  { out = cmd_lim; }
-    if (out < -cmd_lim) { out = -cmd_lim; }
+    if (out_yaw > kOutLimit)     { out_yaw = kOutLimit; }
+    if (out_yaw < -kOutLimit)    { out_yaw = -kOutLimit; }
+    if (out_pitch > kOutLimit)   { out_pitch = kOutLimit; }
+    if (out_pitch < -kOutLimit)  { out_pitch = -kOutLimit; }
 
-    /* 舵机中位是 90 度。
-       实测: 舵机角度增大 -> IMU 的 yaw 变小(更负), 所以修正量要取负号,
-       否则形成正反馈, 误差越修越大。 */
-    float cmd = 90.0f - out;
+    /* 舵机中位 90 度。符号是实测定出来的: 舵机角增大 -> 该轴 yaw 减小, 故取负。
+       若某个轴装反, 用 sign y / sign p 在线翻转, 不必重新编译。 */
+    float cmd_yaw   = s_base_yaw   + static_cast<float>(s_yaw_sign)   * out_yaw;
+    float cmd_pitch = s_base_pitch + static_cast<float>(s_pitch_sign) * out_pitch;
 
     const ServoStatus lim = ServoGetStatus();
-    if (cmd < lim.min_deg) { cmd = lim.min_deg; }
-    if (cmd > lim.max_deg) { cmd = lim.max_deg; }
+    if (cmd_yaw < lim.min_deg)   { cmd_yaw = lim.min_deg; }
+    if (cmd_yaw > lim.max_deg)   { cmd_yaw = lim.max_deg; }
+    if (cmd_pitch < lim.min_deg) { cmd_pitch = lim.min_deg; }
+    if (cmd_pitch > lim.max_deg) { cmd_pitch = lim.max_deg; }
 
     /* 输出饱和检测: 持续顶到限幅说明"怎么推都不够",
        机械卡死/舵盘打滑/装反都会这样。继续推只会烧舵机, 所以直接退出。 */
-    if (std::fabs(out) >= (kOutLimit - 0.5f)) {
+    const float sat_mag = (std::fabs(out_yaw) > std::fabs(out_pitch))
+                              ? std::fabs(out_yaw) : std::fabs(out_pitch);
+    if (sat_mag >= (kOutLimit - 0.5f)) {
         if (++s_sat_ticks > 400u) {   /* 400 * 5ms = 2s */
             s_pid_on = false;
             s_sat_ticks = 0u;
-            LOGF("[YAW] out saturated 2s -> mechanical fault, loop off\r\n");
+            LOGF("[LOOP] out saturated 2s -> mechanical fault, loop off\r\n");
         }
     } else {
         s_sat_ticks = 0u;
     }
 
-    (void)ServoSetYawDeg(cmd);
+    (void)ServoSetAngle(cmd_yaw, cmd_pitch);
 
     /* 波形数据流: 200Hz 里每 4 拍打一行 = 50Hz
-       格式: S,n,tgt,meas,out,cmd,roll,pitch */
+       格式: S,n,tgt_yaw,meas_yaw,out_yaw,cmd_yaw,roll,pitch */
     if (s_stream_on && ((s_stream_tick++ % 4u) == 0u)) {
         LOGF("S,%lu,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f\r\n",
              (unsigned long)(s_stream_tick / 4u),
              static_cast<double>(s_target_yaw),
              static_cast<double>(att.yaw),
-             static_cast<double>(out),
-             static_cast<double>(cmd),
+             static_cast<double>(out_yaw),
+             static_cast<double>(cmd_yaw),
              static_cast<double>(att.roll),
              static_cast<double>(att.pitch));
     }
 
     /* 200Hz 下每 200 拍 = 1 秒打印一次 */
     if ((s_print_tick++ % 200u) == 0u) {
-        LOGF("[YAW] tgt=%.2f meas=%.2f err=%.2f out=%.2f cmd=%.1f\r\n",
+        LOGF("[LOOP] y tgt=%.1f meas=%.1f out=%.1f cmd=%.1f | p meas=%.1f cmd=%.1f\r\n",
                static_cast<double>(s_target_yaw),
                static_cast<double>(att.yaw),
-               static_cast<double>(err),
-               static_cast<double>(out),
-               static_cast<double>(cmd));
+               static_cast<double>(out_yaw),
+               static_cast<double>(cmd_yaw),
+               static_cast<double>(att.pitch),
+               static_cast<double>(cmd_pitch));
     }
 }
 
@@ -231,6 +260,18 @@ bool PidSetTarget(float yaw_deg, float pitch_deg)
 void  PidSetDamping(float damp) { s_damp = damp; }
 float PidGetDamping(void)       { return s_damp; }
 
+void PidFlipSign(bool is_yaw)
+{
+    if (is_yaw) {
+        s_yaw_sign = (int8_t)(-s_yaw_sign);
+    } else {
+        s_pitch_sign = (int8_t)(-s_pitch_sign);
+    }
+}
+
+int8_t PidGetYawSign(void)   { return s_yaw_sign; }
+int8_t PidGetPitchSign(void) { return s_pitch_sign; }
+
 void StreamSetEnabled(bool on){
     s_stream_on   = on;
     s_stream_tick = 0u;
@@ -267,8 +308,8 @@ void ControlTask(void *argument)
     EnableDwtCounter();
 
     /* 把默认参数推进 PID 对象(限幅 ±30 度) */
-    s_pid_yaw.SetOutputLimit(30.0f);
-    s_pid_pitch.SetOutputLimit(30.0f);
+    s_pid_yaw.SetOutputLimit(kOutLimit);
+    s_pid_pitch.SetOutputLimit(kOutLimit);
     s_pid_yaw.SetGains(s_kp, s_ki, s_kd);
     s_pid_pitch.SetGains(s_kp, s_ki, s_kd);
 

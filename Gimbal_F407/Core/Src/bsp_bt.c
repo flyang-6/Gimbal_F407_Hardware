@@ -24,6 +24,27 @@ static uint8_t  s_rx_byte;
 static volatile uint32_t s_head;
 static volatile uint32_t s_tail;
 
+static volatile uint8_t s_mirror = 0u;
+
+void BspBt_SetMirror(uint8_t on)
+{
+    s_mirror = on;
+}
+
+uint8_t BspBt_MirrorEnabled(void)
+{
+    return s_mirror;
+}
+
+void BspBt_Send(const uint8_t *data, size_t len)
+{
+    if (data == 0 || len == 0u) {
+        return;
+    }
+
+    (void)HAL_UART_Transmit(&s_huart2, (uint8_t *)data, (uint16_t)len, 100u);
+}
+
 void BspBt_Init(void)
 {
     GPIO_InitTypeDef gpio = {0};

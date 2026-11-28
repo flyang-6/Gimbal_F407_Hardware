@@ -55,7 +55,7 @@ def main() -> int:
 
     port = args.port or pick_port()
 
-    ser = serial.Serial(port, args.baud, timeout=0.05)
+    ser = serial.Serial(port, args.baud, timeout=0.02)
     ser.reset_input_buffer()
 
     if args.mahony:
@@ -63,6 +63,9 @@ def main() -> int:
         ser.write(cmd)
         print(f"下发 Mahony: kp={args.mahony[0]} ki={args.mahony[1]}")
 
+    # 波形数据只在闭环运行时输出, 所以先开闭环再开数据流
+    ser.write(b"pid on\r\n")
+    time.sleep(0.2)
     ser.write(b"stream on\r\n")
 
     csv_file = open(args.csv, "w", encoding="utf-8") if args.csv else None
@@ -101,6 +104,10 @@ def main() -> int:
     t_start = time.time()
     step_done = False
 
+    # 先把空坐标系画出来, 避免窗口一片空白
+    fig.canvas.draw()
+    plt.show(block=False)
+
     try:
         while plt.fignum_exists(fig.number):
             if args.step is not None and not step_done and (time.time() - t_start) > 3.0:
@@ -128,7 +135,7 @@ def main() -> int:
                     except ValueError:
                         pass
 
-            if time.time() - last_draw > 0.05 and n > 0:
+            if time.time() - last_draw > 0.05:
                 last_draw = time.time()
                 x = range(len(tgt))
                 l_roll.set_data(x, roll)
@@ -141,7 +148,8 @@ def main() -> int:
                 for ax in (ax1, ax2, ax3):
                     ax.relim()
                     ax.autoscale_view()
-                plt.pause(0.001)
+                fig.canvas.draw_idle()
+                fig.canvas.flush_events()
 
     except KeyboardInterrupt:
         pass
